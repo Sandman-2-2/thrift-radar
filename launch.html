@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#101b1e">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Thrift Radar</title>
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Thrift Radar">
+<link rel="apple-touch-icon" sizes="180x180" href="radar180.png"><link rel="icon" href="radar192.png"><link rel="manifest" href="radar.webmanifest">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101b1e;color:#f6fff8;display:grid;place-items:center;min-height:100svh;font:16px/1.45 system-ui;padding:max(22px,env(safe-area-inset-top)) 6vw max(24px,env(safe-area-inset-bottom))}
+main{width:min(100%,24rem);min-width:0;text-align:center}img{width:min(38vw,155px)}h1{font-size:clamp(28px,9vw,43px);letter-spacing:-.05em;margin:0}p{color:#bfd2cf;margin:8px 0 20px}section{padding:16px;background:#1c2d30;border-radius:18px;text-align:left;margin:18px 0;font-size:15px}section p{margin:5px 0 0}button,input{border:0;border-radius:14px;padding:15px;width:100%;font:inherit}button{font-weight:750;background:#afff62;color:#112320;cursor:pointer}button:disabled{opacity:.45}summary{padding:14px;color:#73efba;cursor:pointer}input{margin:8px 0}small{display:block;color:#afc8c3;margin:12px 0}details button{background:#83efc8}#forget{background:none;color:white} @media(display-mode:standalone){section{display:none}}
+</style></head>
+<body><main>
+<img src="radar512.png" alt=""><h1>Thrift Radar</h1>
+<p id="status" role="status">Connect your scanner</p>
+<section><b>Install the radar icon first</b><p>In Safari, tap Share → Add to Home Screen. On desktop, use Install in Chrome or Edge. Stay on this page until installed.</p></section>
+<button id="start" disabled>Launch scanner ↗</button>
+<small>Opens Google Apps Script in your browser. Sign in with your scanner account.</small>
+<details id="setup"><summary>Scanner settings</summary>
+<label for="address">Paste your private scanner link or setup link</label>
+<input id="address" type="url" placeholder="https://…" autocomplete="off" spellcheck="false">
+<button id="save">Save on this device</button>
+<small>Use only your own link. Never enter an API key.</small>
+<button id="forget">Forget link</button></details>
+</main>
+<script>
+const el=id=>document.getElementById(id),key='thrift.launch.v1',base=location.origin+location.pathname
+let target='',saved=''
+function accept(value){
+if(value.startsWith(base+'#'))value=value.slice(base.length+1)
+try{value=decodeURIComponent(value)}catch{value=''}
+if(!/^https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]{30,200}\/exec$/.test(value)||value.trim()!==value){
+el('status').textContent='Check your scanner link and try again.';el('setup').open=true;return}
+target=value
+try{localStorage.setItem(key,value);el('status').textContent='Scanner ready on this device'}catch{el('status').textContent='Ready for this session only'}
+el('address').value='';el('start').disabled=false;el('setup').open=false
+}
+try{saved=localStorage.getItem(key)||''}catch{}
+const fragment=location.hash.slice(1)
+if(fragment)history.replaceState(null,'',location.pathname)
+if(fragment||saved)accept(fragment||saved)
+else el('setup').open=true
+el('save').onclick=()=>accept(el('address').value.trim())
+el('forget').onclick=()=>{try{localStorage.removeItem(key)}catch{}location.reload()}
+el('start').onclick=()=>{if(target)window.open(target,'_blank','noopener,noreferrer')}
+</script></body></html>
