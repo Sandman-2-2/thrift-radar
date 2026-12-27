@@ -1,0 +1,89 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Thrift Radar</title>
+<style>
+*{box-sizing:border-box}body{background:#10191a;color:#f8faf6;font:15px/1.45 system-ui;margin:auto;max-width:680px;padding:18px}header,.row,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}h1{font-size:23px;letter-spacing:-1px;margin:0}h2{font-size:19px}small,p,label{color:#afc4c1;font-size:13px}button,select,a{border:0;border-radius:13px;background:#253536;color:white;padding:12px;font:bold 14px system-ui;cursor:pointer;text-decoration:none}nav>*{flex:1;text-align:center}.go{color:#08271e;background:#70efb1}nav{margin:16px 0}#stage{position:relative;overflow:hidden;border-radius:18px}img{display:block;width:100%}.pin{position:absolute;border:3px solid var(--c);border-radius:50%;width:14%;aspect-ratio:1;background:transparent;transform:translate(-50%,-50%);box-shadow:0 0 0 1px #0007,inset 0 0 0 1px #0007}.pin b{position:absolute;right:-6px;top:-7px;background:var(--c);color:#111;border-radius:50%;width:22px;line-height:22px}#key{display:flex;justify-content:space-around;background:#233132;border-radius:10px;padding:10px;font:bold 12px system-ui;margin-top:8px}.item{display:flex;width:100%;gap:12px;align-items:center;text-align:left;margin-bottom:8px;background:#1c2a2b;padding:15px}.item span{flex:1;overflow-wrap:anywhere}.item b{background:var(--c);color:#132021;border-radius:50%;width:29px;line-height:29px;text-align:center}.item strong{text-align:right;font-size:17px}small{display:block;font-weight:400;margin-top:4px}dialog{background:#172627;color:white;border:none;width:min(94%,480px);border-radius:20px;padding:20px}dialog::backdrop{background:#000b}input,textarea{display:block;width:100%;background:#0d1718;color:white;padding:10px;font:16px system-ui;border:1px solid #415254;border-radius:10px;margin:5px 0 12px}textarea{height:115px}summary{cursor:pointer;color:#70efb1;font-weight:bold}details{background:#1c2a2b;padding:14px;border-radius:14px;margin:12px 0}em{color:#70efb1;font-style:normal}label{display:block;flex:1}output{display:block;color:#70efb1;margin:10px 0}
+</style>
+<header><h1><em>◎</em> Thrift Radar</h1><button onclick="prefs.showModal()">Settings</button></header>
+<nav><button class=go onclick="cam.click()">＋ Camera</button><button onclick="file.click()">Upload photo</button></nav>
+<input hidden style="display:none" type=file accept="image/*" capture=environment id=cam><input style="display:none" type=file accept="image/*" id=file>
+<p id=statusLine></p><div id=stage><img id=pic alt="Shelf being reviewed"></div><div id=key></div>
+<p id=hint>Tap a circle to inspect. Tap anywhere else to add a find.</p>
+<details id=assist><summary>Identify with a free AI chat</summary>
+<p>Choose a photo first. Attach that same original in a free ChatGPT or Gemini chat with image support and paste this prompt. Only share images you’re comfortable sending. Free limits vary. This app sends nothing automatically.</p>
+<a hidden id=original download style="font-size:13px">Save original photo for chat</a><br><br><textarea readonly id=promptBox></textarea><button onclick="copyText(this)">Copy prompt</button>
+<p>Paste the reply below. Check names, prices and circle positions yourself. Import adds to your current list.</p>
+<textarea id=reply placeholder="Paste JSON here"></textarea><button class=go onclick="ingest()">Add finds</button><output id=msg></output></details>
+<div class=row><h2 id=count></h2><select id=sorter onchange="render()" aria-label="Sort finds"><option>Value ↓</option><option>Confidence ↓</option><option>Net ↓</option></select></div>
+<div id=list></div><button id=low onclick="showLow=!showLow;render()"></button>
+<nav><button onclick="save()">Export JSON</button><button onclick="if(demo||!items.length||confirm('Replace current finds?'))sample()">Load demo</button></nav>
+<p>Only settings persist where browser storage allows. Export before changing photos or closing. JSON includes all finds and settings, without the photo.</p>
+<dialog id=prefs><h2>Search &amp; filters</h2><label>Marketplace area (set on Facebook)<input id=town></label><label>Radius in miles<input id=miles type=number></label><p>Confirm both in Marketplace. Facebook may use your saved location.</p>
+<div class=row><label>Orange $<input type=number id=o></label><label>Yellow $<input type=number id=y></label><label>Green $<input type=number id=g></label></div>
+<p>Lower estimates are hidden. White means unknown value or ID confidence below 60%.</p><nav><button onclick="prefs.close();fill()">Cancel</button><button class=go onclick="applyPrefs()">Save settings</button></nav></dialog>
+<dialog id=card><div class=row><h2 id=head></h2><button onclick="card.close()">Close</button></div>
+<label>Item / title / model<input id=titleBox></label>
+<div class=row><label>ID confidence %<input type=number id=confidence></label><label>ISBN / UPC<input id=code></label></div>
+<small id=check></small>
+<nav><a target=_blank rel=noreferrer id=eb>eBay sold</a><a target=_blank rel=noreferrer id=fb>Marketplace</a></nav>
+<small id=area></small><p id=evidence></p>
+<div class=row><label>Sold comp $<input id=sold type=number></label><label>Asking $<input id=ask type=number></label></div>
+<label>Source notes (site, date, condition, links for each)<input id=notes></label>
+<div class=row><label>Resale est. $<input type=number id=price></label><label>Buy cost $<input type=number id=cost></label></div>
+<div class=row><label>Fee est. %<input type=number id=fee></label><label>Shipping $<input type=number id=ship></label></div>
+<output id=net></output><small>Estimate × (1 − fee %) − shipping − cost. Enter 0 where applicable. Excludes taxes and other expenses.</small>
+<nav><button onclick="removeItem()">Delete</button><button onclick="commit(true)">Move</button><button class=go onclick="commit(false)">Save</button></nav></dialog>
+<script>
+const $=id=>document.getElementById(id),fields='titleBox confidence code sold ask notes price cost fee ship'.split(' '),settings=['town','miles','o','y','g']
+let cfg={town:'Your local area',miles:25,o:10,y:20,g:50},items=[],demo=true,selected,moving,showLow=false
+try{Object.assign(cfg,JSON.parse(localStorage.thriftRadarV1))}catch{}
+function fill(){settings.forEach(k=>$(k).value=cfg[k])}
+function applyPrefs(){let a=+o.value,b=+y.value,c=+g.value;if(!town.value.trim()||!(+miles.value>0&&a>0&&b>a&&c>b))return alert('Enter an area, positive radius and increasing positive thresholds.')
+settings.forEach(k=>cfg[k]=k=='town'?town.value:+$(k).value);try{localStorage.thriftRadarV1=JSON.stringify(cfg)}catch{alert('Settings apply to this session only.')}prefs.close();render()}
+function sample(){
+let books=['#ad472d','#c99249','#2b615d','#1d3342','#b3533f','#e4cb94'].map((c,i)=>'<rect x="'+(23+i*33)+'" y="'+(90+i%3*14)+'" width="31" height="'+(222-i%3*14)+'" rx="4" fill="'+c+'"/><path stroke="#f6dfae" stroke-width="4" d="M'+(26+i*33)+' 140h24m-24 140h24"/>').join('')
+pic.src='data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 360"><defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#ccb092"/><stop offset="1" stop-color="#725241"/></linearGradient></defs><rect width="720" height="360" fill="url(#bg)"/><path fill="#513322" d="M0 0h720v24H0zM0 312h720v48H0z"/><path fill="#b97a48" d="M0 312h720v12H0z"/>${books}<text transform="translate(112 158) rotate(90)" fill="white" font-size="20">DUNE</text><rect x="251" y="164" width="222" height="148" rx="16" fill="#22272a"/><path fill="#dad9ce" d="M251 172h66l16-37h65l19 37h56v34H251z"/><circle cx="365" cy="235" r="70" fill="#111" stroke="#888" stroke-width="6"/><circle cx="365" cy="235" r="44" fill="#243740" stroke="#444" stroke-width="12"/><circle cx="350" cy="218" r="11" fill="#799"/><rect x="507" y="46" width="170" height="168" rx="12" fill="#265245"/><circle cx="592" cy="127" r="57" fill="#e9bd61"/><path fill="#914d31" d="M525 188l58-89 26 41 17-20 39 68z"/><rect x="493" y="214" width="211" height="98" rx="13" fill="#ddd2b3"/><path fill="#493f39" d="M509 229h120v66H509z"/><circle cx="664" cy="264" r="23" fill="#312d29"/></svg>`)
+demo=true;items=['Dune • hardcover','35mm film camera','Vinyl record','Portable radio'].map((titleBox,i)=>({titleBox,x:[.15,.507,.82,.79][i],y:[.59,.65,.35,.74][i],price:[32,85,14,null][i],confidence:[87,92,75,43][i],origin:'Fictional demo'}));assist.open=false;reset()}
+function reset(){moving=null;showLow=false;reply.value=msg.textContent='';render()}
+cam.onchange=file.onchange=function(){let f=this.files[0];this.value='';if(!f||(!demo&&items.length&&!confirm('Replace photo and all finds?')))return
+let im=new Image();im.onload=()=>{pic.src=im.src;original.href=im.src;original.download=f.name;demo=false;items=[];assist.open=true;reset()};im.onerror=()=>alert('Try a JPEG or PNG.');im.src=URL.createObjectURL(f)}
+function profit(t){return ['price','cost','fee','ship'].every(k=>t[k]!=null)?t.price*(1-t.fee/100)-t.cost-t.ship:null}
+function color(t){return t.price==null||t.confidence<60?'#fff':t.price>=cfg.g?'#6affaa':t.price>=cfg.y?'#ffdf52':t.price>=cfg.o?'#ff9448':null}
+function render(){
+original.hidden=demo;statusLine.textContent=demo?'DEMO  •  Illustrated shelf & fictional estimates':'YOUR PHOTO  •  Manual or chat-assisted identification'
+hint.textContent=moving?'Tap the new position for '+moving.titleBox:'Tap a circle to inspect. Tap empty space to add a find.'
+key.innerHTML=['#6affaa','#ffdf52','#ff9448','#fff'].map((c,i)=>'<span style="color:'+c+'">● '+['$'+cfg.g+'+','$'+cfg.y+'+','$'+cfg.o+'+','Check'][i]+'</span>').join('')
+promptBox.value='Review this whole image for secondhand resale. Look at book spines, comic issues, media, labels, ISBNs and model numbers. Ignore obvious items under $'+cfg.o+'. Return ONLY a JSON array, one entry per promising visible object, schema {"name":"visible title/model","confidence":80,"box":[0.1,0.2,0.3,0.5],"estimate":null,"code":""}. Box is [left,top,right,bottom] fractions 0..1 from top left of full original. Confidence 0..100 for identification. Use rough USD resale number only if plausible, otherwise null. Never invent sold evidence or obscured text. Code as string only if readable.'
+stage.querySelectorAll('button').forEach(n=>n.remove());list.replaceChildren()
+let hidden=items.filter(t=>!color(t)).length;low.hidden=!hidden;low.textContent=showLow?'Hide low values':'Show '+hidden+' below minimum'
+let score=t=>[t.price,t.confidence,profit(t)][sorter.selectedIndex]??-Infinity
+let visible=items.filter(t=>color(t)||showLow).sort((a,b)=>score(b)-score(a));count.textContent=visible.length+' finds'
+visible.forEach((t,i)=>{let pin=document.createElement('button'),row=document.createElement('button')
+pin.className='pin';pin.style.left=t.x*100+'%';pin.style.top=t.y*100+'%';pin.innerHTML='<b>'+(i+1)+'</b>';pin.ariaLabel=t.titleBox;row.className='item';row.innerHTML='<b>'+(i+1)+'</b><span></span><strong></strong>'
+row.children[1].textContent=t.titleBox;let s=document.createElement('small');s.textContent=(t.confidence??'—')+'% ID · '+(t.sold!=null?'Sold entered':t.ask!=null?'Asking only':'No sales data');row.children[1].append(s)
+row.lastChild.innerHTML=(t.price==null?'Check':'$'+t.price)+'<small>'+(profit(t)==null?'Estimate':'Net $'+profit(t).toFixed(2))+'</small>'
+for(let n of [pin,row]){n.style.setProperty('--c',color(t)||'#bbb');n.onclick=e=>{e.stopPropagation();if(moving){moving=null;render()}edit(t)}}
+stage.append(pin);list.append(row)})}
+stage.onclick=e=>{let r=stage.getBoundingClientRect(),pos={x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};if(moving){Object.assign(moving,pos,{box:null});moving=null;render()}else edit({...pos,origin:'Manual'})}
+function edit(t){selected=t;fields.forEach(k=>$(k).value=t[k]??'');head.textContent=demo?'Demo find':t.origin;update();card.showModal();card.scrollTop=0}
+function read(){return Object.fromEntries(fields.map(k=>[k,['titleBox','code','notes'].includes(k)?$(k).value.trim():$(k).value===''?null:+$(k).value]))}
+card.oninput=update
+function update(){let t=read(),q=encodeURIComponent(t.code||t.titleBox),n=profit(t)
+eb.href='https://www.ebay.com/sch/i.html?_nkw='+q+'&LH_Sold=1&LH_Complete=1'
+fb.href='https://www.facebook.com/marketplace/search/?query='+q+'&radius='+cfg.miles
+area.textContent='Confirm on Facebook: '+cfg.town+' · '+cfg.miles+' mi. Asking prices only.'
+evidence.textContent=t.sold!=null?'User-entered sold price • unverified':t.ask!=null?'Asking only • no sold data':'No sales data. Enter comparisons manually.'
+net.textContent=n==null?'Fill all four amounts for net profit.':'Estimated net $'+n.toFixed(2)
+let c=t.code.replace(/[- ]/g,'').toUpperCase(),ok=/^\d{9}[\dX]$/.test(c)?[...c].reduce((a,v,i)=>a+(v=='X'?10:+v)*(10-i),0)%11===0:/^\d{12,13}$/.test(c)&&[...c].reverse().reduce((a,v,i)=>a+v*(i%2?3:1),0)%10===0
+check.textContent=c?(ok?'Checksum passes. Verify edition in search.':'Check ISBN-10, UPC-A or EAN-13 digits.'):'Enter a code to search by barcode.'}
+function commit(move){let t=read();if(!t.titleBox||Object.values(t).some(v=>typeof v=='number'&&v<0)||t.fee>100||t.confidence>100)return alert('Enter a name, nonnegative amounts and percentages up to 100.')
+if((t.sold!=null||t.ask!=null)&&!t.notes)return alert('Include source notes for comparisons.')
+Object.assign(selected,t);if(!items.includes(selected))items.push(selected);if(!color(selected))showLow=true;moving=move?selected:null;card.close();render();if(move)stage.scrollIntoView()}
+function removeItem(){items=items.filter(t=>t!==selected);card.close();render()}
+function ingest(){if(demo)return msg.textContent='Choose your photo first.'
+try{let a=JSON.parse(reply.value.trim().replace(/^```(?:json)?|```$/gi,''));if(!Array.isArray(a)||a.length>500)throw Error()
+let added=a.map(({name,confidence,box,estimate=null,code})=>{if(typeof name!='string'||!name.trim()||!Number.isFinite(confidence)||confidence<0||confidence>100||!Array.isArray(box)||box.length!=4||!box.every(v=>Number.isFinite(v)&&v>=0&&v<=1)||box[0]>=box[2]||box[1]>=box[3]||estimate!=null&&(!Number.isFinite(estimate)||estimate<0))throw Error()
+return {titleBox:name,confidence,box,x:(box[0]+box[2])/2,y:(box[1]+box[3])/2,price:estimate,code:typeof code=='string'?code:'',origin:'Chat estimate'}})
+items.push(...added);reply.value='';msg.textContent=added.length+' added';render()}catch{msg.textContent='Check JSON array, confidence 0–100 and ordered box coordinates 0–1. Nothing added.'}}
+async function copyText(b){promptBox.select();try{await navigator.clipboard.writeText(promptBox.value);b.textContent='Copied'}catch{b.textContent='Select and copy manually'}}
+function save(){let a=document.createElement('a');a.download='ThriftRadar'+(demo?'-demo':'')+'.json';a.href=URL.createObjectURL(new Blob([JSON.stringify({demo,settings:cfg,finds:items.map(t=>({...t,estimatedNet:profit(t)}))},null,2)],{type:'application/json'}));a.click()}
+fill();sample()
+</script></html>
