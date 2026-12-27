@@ -16,7 +16,7 @@ main{width:min(100%,24rem);min-width:0;text-align:center}img{width:min(38vw,155p
 <section><b>Install the radar icon first</b><p>In Safari, tap Share → Add to Home Screen. On desktop, use Install in Chrome or Edge. Stay on this page until installed.</p></section>
 <button id="start" disabled>Launch scanner ↗</button>
 <small>Opens Google Apps Script in your browser. Sign in with your scanner account.</small>
-<details id="setup"><summary>Scanner settings</summary>
+<button id="profile" style="background:#24443d;color:white">Download iPhone Web Clip</button><small>Optional unsigned profile made on this device. Only use your own setup link. Open the downloaded file in Files. If Settings shows Profile Downloaded, review the single removable Web Clip within 8 minutes. Some Safari versions may only save the file.</small><details id="setup"><summary>Scanner settings</summary>
 <label for="address">Paste your private scanner link or setup link</label>
 <input id="address" type="url" placeholder="https://…" autocomplete="off" spellcheck="false">
 <button id="save">Save on this device</button>
@@ -43,4 +43,13 @@ else el('setup').open=true
 el('save').onclick=()=>accept(el('address').value.trim())
 el('forget').onclick=()=>{try{localStorage.removeItem(key)}catch{}location.reload()}
 el('start').onclick=()=>{if(target)window.open(target,'_blank','noopener,noreferrer')}
+
+const icon=new Image();icon.src='radar180.png'
+el('profile').onclick=()=>{
+ if(!target||!icon.naturalWidth){el('status').textContent='Connect your scanner and wait for the logo to load.';return}
+ const canvas=document.createElement('canvas');canvas.width=canvas.height=180;canvas.getContext('2d').drawImage(icon,0,0)
+ const meta=(type,id)=>'<key>PayloadType</key><string>'+type+'</string><key>PayloadIdentifier</key><string>io.github.sandman-2-2.thriftradar.'+id+'</string><key>PayloadUUID</key><string>'+crypto.randomUUID().toUpperCase()+'</string><key>PayloadVersion</key><integer>1</integer><key>PayloadDisplayName</key><string>Thrift Radar</string>'
+ const xml='<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict>'+meta('Configuration','profile')+'<key>PayloadContent</key><array><dict>'+meta('com.apple.webClip.managed','clip')+'<key>Label</key><string>Thrift Radar</string><key>URL</key><string>'+target+'</string><key>Icon</key><data>'+canvas.toDataURL().split(',')[1]+'</data><key>FullScreen</key><true/><key>Precomposed</key><true/><key>IsRemovable</key><true/></dict></array></dict></plist>'
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([xml],{type:'application/x-apple-aspen-config'}));a.download='Thrift-Radar.mobileconfig';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000)
+}
 </script></body></html>
